@@ -1,0 +1,129 @@
+{
+  "2844dd2c-5588-4ed7-8285-345a9259c7b9": {
+    "interval": 0.1,
+    "clip": 20,
+    "insert": 0.1,
+    "reload": 0.25
+  },
+  "132c91a1-9ce0-48d4-ac21-9a5f82d16bbe": {
+    "interval": 0.1,
+    "clip": 1,
+    "insert": 5,
+    "reload": 0
+  },
+  "1c35970c-503e-4613-01d3-d2bf20d48cd0": {
+    "interval": 0.1,
+    "clip": 1,
+    "insert": 5,
+    "reload": 0
+  },
+  "3281bd65-2971-49d9-ac68-4d8f620f8ddd": {
+    "interval": 0.15,
+    "clip": 6,
+    "insert": 0.5,
+    "reload": 0
+  },
+  "1be2d8d0-f288-449c-9bd6-b3bdbbee2fc0": {
+    "interval": 0.1,
+    "clip": 20,
+    "insert": 0.1,
+    "reload": 0.1
+  },
+  "4e195238-8475-490e-9272-5e008508b27a": {
+    "interval": 1.2,
+    "clip": 4,
+    "insert": 0.6,
+    "reload": 0.5
+  },
+  "95e662e4-ca45-4dbf-961f-5b8973f6891d": {
+    "interval": 0.1,
+    "clip": 1,
+    "insert": 1.75,
+    "reload": 1
+  },
+  "b5a7c53f-ac8d-44db-ad93-f06edfa14449": {
+    "interval": 0.1,
+    "clip": 20,
+    "insert": 0.1,
+    "reload": 0.25
+  },
+  "e1d7a8dc-9878-4dd0-af37-70cad02daa4c": {
+    "interval": 5,
+    "clip": 1,
+    "insert": 5,
+    "reload": 0
+  },
+  "1d25870c-503e-4625-81a3-d8ba90d88cd0": {
+    "interval": 0,
+    "clip": 1,
+    "insert": 3,
+    "reload": 0
+  },
+  "8ce8defe-da1e-4b17-8233-e973eede72bf": {
+    "interval": 5,
+    "clip": 1,
+    "insert": 5,
+    "reload": 0
+  },
+  "ce7527ff-4273-40b0-a3d4-92209ff583f2": {
+    "interval": 0.1,
+    "clip": 1,
+    "insert": 2.5,
+    "reload": 0
+  },
+  "5cd12f54-1abf-4e52-8e1e-b96a52c3a964": {
+    "interval": 0,
+    "clip": 1,
+    "insert": 4.5,
+    "reload": 0
+  },
+  "52f882c1-cc9d-494c-841a-e740d6be9d5e": {
+    "interval": 0.065,
+    "clip": 45,
+    "insert": 0,
+    "reload": 2
+  },
+  "d8ea7eb6-04bd-4819-abe9-a9d11df1133e": {
+    "interval": 0.1,
+    "clip": 1,
+    "insert": 4,
+    "reload": 0
+  },
+  "91f63e41-dbe3-4699-93aa-70502a44148b": {
+    "interval": 0.1,
+    "clip": 1,
+    "insert": 2.5,
+    "reload": 0
+  },
+  "311ae813-ed12-4fac-8860-84c9a8c29173": {
+    "interval": 1,
+    "clip": 1,
+    "insert": 3.5,
+    "reload": 0
+  },
+  "2f131f15-0ea8-4223-b4e4-38f3311dafe0": {
+    "interval": 0.25,
+    "clip": 4,
+    "insert": 0.6,
+    "reload": 0.5
+  },
+  "afbd2f27-e5df-48ae-b22f-a8fd7d617278": {
+    "interval": 0.15,
+    "clip": 8,
+    "insert": 0.25,
+    "reload": 0,
+    "margin": 0.2
+  },
+  "755cd8a1-0a1c-4c4a-8e86-b2ca75e81b97": {
+    "interval": 0.05,
+    "clip": 80,
+    "insert": 0.125,
+    "reload": 0.3
+  },
+  "5178ffc6-7d4a-46b5-8406-2a2b52b3c097": {
+    "interval": 0.3,
+    "clip": 16,
+    "insert": 0.15,
+    "reload": 0.5
+  }
+}

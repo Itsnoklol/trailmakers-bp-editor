@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gridshift</title><link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script></head>
+<body class="home">
+<section id="gallery"><div class="gallerybar"><div class="brand"><svg viewBox="0 0 36 36" width="31" height="31" fill="currentColor"><path d="M2 12 18 3l16 9-7 4-9-5-9 5zm0 6 7-4v8l9 5 9-5v-2l-9 5-7-4 16-9 7 4v10l-16 9-16-9z"/></svg>Gridshift</div><span class="vr"></span><strong>Blueprint library</strong><span class="grow"></span><button id="backEdit" hidden>Back to editor</button><button id="reload" title="Refresh library">Refresh</button><button id="manual" class="primary" data-i="folder">Open PNG</button></div><div class="browser"><nav><div class="eyebrow">On this computer</div><div id="roots"></div><hr><div class="eyebrow">Folders</div><div id="tree"></div></nav><article><div id="bar"><div id="crumbs"></div><label class="search"><i data-i="search"></i><input id="find" placeholder="Search names or filenames" autocomplete="off" spellcheck="false"><kbd>/</kbd></label><select id="sort"><option value="recent">Newest first</option><option value="name">Blueprint name</option><option value="file">File name</option></select></div><div id="folderbar"></div><div id="libraryStatus">Reading blueprints…</div><div id="galleryScroll"><div id="cards"></div></div></article></div></section>
+<header>
+<div class="brand"><svg viewBox="0 0 36 36" width="31" height="31" fill="currentColor"><path d="M2 12 18 3l16 9-7 4-9-5-9 5zm0 6 7-4v8l9 5 9-5v-2l-9 5-7-4 16-9 7 4v10l-16 9-16-9z"/></svg>Gridshift</div>
+<button id="open" data-i="folder" title="Open PNG   Ctrl O">Open</button>
+<button id="library" data-i="library">Library</button>
+<div class="title"><span id="dot"></span><input id="title" aria-label="Export name" placeholder="Untitled blueprint" maxlength="96" spellcheck="false"><i data-i="edit"></i></div>
+<button id="undo" data-i="undo" title="Undo   Ctrl Z"></button><button id="redo" data-i="redo" title="Redo   Ctrl Y"></button><div class="vr"></div>
+<button id="experiments" data-i="flask" title="Experimental tools"></button>
+<button class="primary" data-i="export" id="export" title="Export verified copy   Ctrl S">Export PNG</button></header>
+<main>
+<aside id="left">
+<div class="head"><i data-i="layers"></i>Blocks<span class="count" id="total">0</span><button id="group" data-i="group" title="Group by type"></button></div>
+<label class="search"><i data-i="search"></i><input placeholder="Find a block" id="filter" spellcheck="false"><kbd>/</kbd></label>
+<div class="sub"><span id="picked">None selected</span><button id="all">Select all</button><button id="none">Clear</button></div>
+<div id="list"></div>
+<button id="autoDrag" disabled>Auto no-drag</button><div class="shelf"><button data-i="pin" id="pin">Pin anchor</button><button data-i="link" id="link">Link</button></div></aside>
+<section id="viewport">
+<div id="stage"></div><canvas id="flat" hidden></canvas>
+<div class="tools">
+<div class="segment"><button id="three" data-i="cube" class="active">3D</button><button id="map" data-i="map">2D</button></div>
+<div class="segment" id="presets"><button id="iso" class="active">Iso</button><button id="top">Top</button><button id="front">Front</button><button id="side">Side</button></div>
+</div>
+<div class="vtools"><button id="fit" data-i="fit" title="Fit build   Home"></button><button id="focus" data-i="focus" title="Focus selection   F"></button><button id="grid" data-i="grid" class="active" title="Toggle grid   G"></button><button id="expand" data-i="expand" title="Hide sidebars   Tab"></button></div>
+<div id="blank"><i data-i="cube"></i><b>Open a blueprint</b><span>Drop a Trailmakers PNG here</span><button id="browse" class="primary">Browse files</button></div>
+<div id="chip"><button id="colorMode" hidden>Saved paint</button><span class="live"></span><span id="info">Preparing viewport</span></div>
+<div id="axis"><svg viewBox="-42 -42 84 84" width="84" height="84"></svg></div>
+<div id="hint">Drag to orbit &nbsp;·&nbsp; Right-drag to pan &nbsp;·&nbsp; Scroll to zoom</div>
+<div id="toast" role="status"></div>
+</section>
+<aside id="right">
+<div class="head"><i data-i="sliders"></i>Inspector<button id="same" data-i="stack" title="Select all of this type"></button></div>
+<div id="nothing">Select a block in the scene or the block list to edit its properties.</div>
+<div id="inspect" hidden>
+<div class="identity"><div class="symbol"><i data-i="cube"></i></div><div><b id="name"></b><small id="meta"></small></div></div>
+<div class="tabs segment"><button id="transform" class="active">Transform</button><button id="settings">Settings</button></div>
+<div class="scroll"><button id="sequence" class="full" hidden>Auto weapon timing</button>
+<div id="geometry">
+<div class="label">Position <span>Grid cells</span></div><div class="triplet" id="pos"></div>
+<div class="label">Rotation <span>90° steps</span></div><div class="triplet" id="rot"></div>
+<div id="pivot"></div>
+<hr><div class="eyebrow">Connections</div>
+<label class="switch">Float<span>Keep existing links</span><input type="checkbox" id="float"></label>
+<label class="switch">Allow detached blocks<input type="checkbox" id="loose"></label>
+<label class="switch" title="Trailmakers can still reject overlapping builds">Allow overlap<span>Editor only</span><input type="checkbox" id="overlap"></label>
+<button id="apply" class="primary full" data-i="check">Apply transform</button>
+<div class="anchor" id="anchor"></div>
+</div>
+<div id="options" hidden><div id="specs"></div><button id="applySettings" class="primary full" data-i="check">Apply settings</button></div></div>
+<div class="shelf"><button id="remove" data-i="trash">Remove selection</button></div>
+</div>
+</aside>
+</main>
+<footer><span class="live"></span><span id="state">Ready</span><span class="divider"></span><span id="stats"></span><span class="grow"></span><span>Ctrl + click &nbsp; Multiple</span><span>Ctrl + double-click &nbsp; Same type</span><button id="help" data-i="help" title="Keyboard shortcuts"></button></footer>
+<dialog id="dialog"><div class="dialogHead"><b id="heading"></b><button id="close" data-i="x"></button></div><div id="content"></div></dialog>
+<script type="module" src="app.js"></script>
+</body></html>
