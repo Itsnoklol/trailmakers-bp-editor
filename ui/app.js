@@ -425,12 +425,14 @@ click('mcp',()=>send('mcpStatus'));
 let placeRequest=0,placeAnchor,placePoint,placeTimer;
 function chooseOptions(select,query,preferred){
  const list=cat.choices.filter(k=>k.name.toLowerCase().includes(query.trim().toLowerCase()));
- select.replaceChildren(...list.map(k=>new Option(k.name,k.id)));
+ select.replaceChildren(...list.map(k=>new Option(k.name+(k.warning?' ⚠':''),k.id)));
  if(list.length)select.value=list.find(k=>k.id===preferred)?.id||list[0].id;
 }
 click('newBuild',()=>{
- modal('New blueprint','<label class="field">First block<input id="firstSearch" placeholder="Search block catalog"></label><select id="firstPart" size="8" style="width:100%" aria-label="First block"></select><div class="actions"><button id="startBuild" class="primary">Start at origin</button></div>');
- const refresh=()=>{chooseOptions($('firstPart'),$('firstSearch').value,cat.choices.find(k=>k.name==='Seat')?.id);enable('startBuild',!!$('firstPart').value)};
+ modal('New blueprint','<label class="field">First block<input id="firstSearch" placeholder="Search block catalog"></label><select id="firstPart" size="8" style="width:100%" aria-label="First block"></select><p id="firstWarning" style="color:#ff997d" hidden></p><div class="actions"><button id="startBuild" class="primary">Start at origin</button></div>');
+ const warn=()=>{const text=cat.choices.find(k=>k.id===$('firstPart').value)?.warning;set('firstWarning',text||'');$('firstWarning').hidden=!text};
+ $('firstPart').onchange=warn;
+ const refresh=()=>{chooseOptions($('firstPart'),$('firstSearch').value,cat.choices.find(k=>k.name==='Seat')?.id);warn();enable('startBuild',!!$('firstPart').value)};
  $('firstSearch').oninput=refresh;refresh();$('firstSearch').focus();
  click('startBuild',()=>{close();send('newBuild',{part:{block:$('firstPart').value,position:[0,0,0]}})});
 });
@@ -457,7 +459,8 @@ function refreshPlacement(){
  const request=++placeRequest;
  clearTimeout(placeTimer);enable('commitPlace',false);
  const part=partSpec(),kind=cat.choices.find(k=>k.id===part.block);
- set('partInfo',kind?kind.name+' · '+kind.cost+' complexity':'No matching blocks');
+ $('partInfo').style.color=kind?.warning?'#ff997d':'';
+ set('partInfo',kind?.warning||(kind?kind.name+' · '+kind.cost+' complexity':'No matching blocks'));
  if(!kind||$('placePos').querySelector(':invalid'))return displayPlacement({error:kind?'Enter whole coordinates within ±256.':'Try a different search.'});
  set('placeStatus','Checking placement…');
  placeTimer=setTimeout(()=>send('previewPlace',{part,anchor:placeAnchor,point:placePoint,request}),45)

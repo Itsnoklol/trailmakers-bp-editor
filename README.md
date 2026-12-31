@@ -14,6 +14,10 @@ Choose **New build** in the library to put any catalog block at the origin, or o
 
 Click **Place block** or press **Enter** in the panel. **Esc** cancels, **Ctrl+Z** undoes a placement, and **Ctrl+Y** restores it. Export a copy to save. Adding blocks clears cached weld groups so they can be recalculated. Existing connections are retained.
 
+For compatibility, choose **Seat**. Builds using the standalone **VIP Seat** may be missing from the in-game inventory.
+
+New builds and older title-only Gridshift exports use version information from recent local saves. When available, Gridshift includes creator name, account identifier and platform from a local Trailmakers autosave in the exported PNG. Anyone you share the PNG with can read those fields. Re-exporting an existing game blueprint retains its metadata.
+
 ## Make blueprints with ChatGPT
 
 1. In the Gridshift library select **MCP → Start local server**. Keep the editor open.

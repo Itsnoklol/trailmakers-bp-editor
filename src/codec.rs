@@ -204,6 +204,50 @@ pub fn picture(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     );
     Ok((info.width, info.height, px))
 }
+fn native_save(dir: &std::path::Path) -> Option<(FileData, Msg)> {
+    let autosave = dir.parent()?.join("autosave");
+    for (folder, kind) in [(autosave.as_path(), 6), (dir, 2)] {
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            continue;
+        };
+        let mut files: Vec<_> = entries
+            .flatten()
+            .filter_map(|entry| {
+                let path = entry.path();
+                let stamp = path.file_stem()?.to_str()?.strip_prefix("Blueprint_")?;
+                if stamp.len() != 18
+                    || !stamp.bytes().all(|b| b.is_ascii_digit())
+                    || path.extension()? != "png"
+                    || !entry.file_type().ok()?.is_file()
+                {
+                    return None;
+                }
+                Some((stamp.to_owned(), path))
+            })
+            .collect();
+        files.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+        for (_, path) in files.into_iter().take(8) {
+            if !path.metadata().is_ok_and(|m| m.len() <= 32_000_000) {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(path) else {
+                continue;
+            };
+            let Ok((file, raw)) = FileData::load(&bytes) else {
+                continue;
+            };
+            if file.ident.int(1) == kind
+                && file.header.int(1) == 1
+                && raw.int(7) > 0
+                && raw.sub(8).is_ok_and(|v| v.int(1) > 0 && v.int(4) > 0)
+                && (kind != 6 || (4..=6).all(|k| !file.meta.raw(k).is_empty()))
+            {
+                return Some((file, raw));
+            }
+        }
+    }
+    None
+}
 impl FileData {
     pub fn blank(pixels: Vec<u8>) -> Self {
         let mut header = Msg::default();
@@ -280,7 +324,59 @@ impl FileData {
             graph,
         ))
     }
-    pub fn encode(&self, graph: &Msg, title: &str, image: Option<Vec<u8>>) -> Result<Vec<u8>> {
+    // Only seed new and early Gridshift builds. A normal edit retains its original attribution.
+    pub fn encode_for_library(
+        &self,
+        graph: &Msg,
+        title: &str,
+        image: Option<Vec<u8>>,
+        dir: &std::path::Path,
+    ) -> Result<Vec<u8>> {
+        let incomplete =
+            !graph.has(8) && !self.header.has(2) && self.meta.0.iter().all(|f| f.0 == 1);
+        if !incomplete {
+            return self.encode(graph, title, image);
+        }
+        let mut structure = graph.clone();
+        let mut entry = Self {
+            w: self.w,
+            h: self.h,
+            pixels: self.pixels.clone(),
+            header: self.header.clone(),
+            ident: self.ident.clone(),
+            meta: self.meta.clone(),
+        };
+        entry.seed_metadata(&mut structure, native_save(dir));
+        entry.encode(&structure, title, image)
+    }
+    fn seed_metadata(&mut self, structure: &mut Msg, sample: Option<(Self, Msg)>) {
+        self.header.num(1, 1);
+        self.header.set(2, 2, vec![b' '; 12]);
+        for field in 2..=6 {
+            self.meta.set(field, 2, vec![])
+        }
+        // Fallback for an empty library: Trailmakers 2.6.2, build 520937.
+        let mut version = Msg::default();
+        for (i, n) in [2, 6, 2, 520937].into_iter().enumerate() {
+            version.num(i as u32 + 1, n)
+        }
+        structure.num(7, 32);
+        structure.msg(8, &version);
+        if let Some((sample, raw)) = sample {
+            for (key, wire, bytes) in raw.0 {
+                if (6..=8).contains(&key) {
+                    structure.set(key, wire, bytes)
+                }
+            }
+            // Only a local autosave supplies creator fields. Downloaded builds can belong to anyone.
+            if sample.ident.int(1) == 6 {
+                for key in 4..=6 {
+                    self.meta.set(key, 2, sample.meta.raw(key).to_vec())
+                }
+            }
+        }
+    }
+    fn encode(&self, graph: &Msg, title: &str, image: Option<Vec<u8>>) -> Result<Vec<u8>> {
         let mut encoder = FrameEncoder::with_frame_info(
             FrameInfo::new()
                 .block_size(BlockSize::Max64KB)
@@ -333,11 +429,73 @@ impl FileData {
         ensure!(
             raw == *graph
                 && verify.meta.text(1) == title
+                && verify.meta.0.iter().filter(|f| f.0 != 1).eq(self
+                    .meta
+                    .0
+                    .iter()
+                    .filter(|f| f.0 != 1))
+                && verify.header == head
                 && verify.ident.text(2) != self.ident.text(2),
             "Reopen check failed"
         );
         Ok(out)
     }
+}
+
+#[test]
+fn new_save_metadata_is_scoped_to_native_fields() -> Result<()> {
+    for kind in [2, 6] {
+        let mut sample = FileData::blank(vec![]);
+        sample.ident.num(1, kind);
+        for key in 4..=6 {
+            sample.meta.set(key, 2, vec![key as u8])
+        }
+        sample.meta.set(2, 2, b"old description".to_vec());
+        let mut native = Msg::default();
+        native.num(7, 42);
+        native.set(8, 2, vec![8, 3, 32, 1]);
+        native.num(10, 9);
+        let mut graph = Msg::default();
+        let mut file = FileData::blank(vec![0; 512 * 512 * 4]);
+        file.seed_metadata(&mut graph, Some((sample, native)));
+        let bytes = file.encode(&graph, "Test", None)?;
+        let (out, g) = FileData::load(&bytes)?;
+        assert_eq!(out.header.raw(2), b"            ");
+        assert_eq!(out.ident.int(1), 2);
+        assert!(out.meta.raw(2).is_empty());
+        assert!((1..=6).all(|k| out.meta.has(k)));
+        for k in 4..=6 {
+            assert_eq!(
+                out.meta.raw(k),
+                if kind == 6 { vec![k as u8] } else { vec![] }
+            );
+        }
+        assert_eq!(g.int(7), 42);
+        assert_eq!(g.sub(8)?.int(1), 3);
+        assert!(!g.has(10));
+    }
+    Ok(())
+}
+
+#[test]
+fn repair_title_only_export_once() -> Result<()> {
+    let dir = std::env::temp_dir()
+        .join(Uuid::new_v4().to_string())
+        .join("Blueprints");
+    let file = FileData::blank(vec![0; 512 * 512 * 4]);
+    let mut graph = Msg::default();
+    graph.num(7, 32);
+    let (old, g) = FileData::load(&file.encode(&graph, "Old", None)?)?;
+    let (fixed, updated) = FileData::load(&old.encode_for_library(&g, "Repaired", None, &dir)?)?;
+    assert_eq!(updated.sub(8)?.int(4), 520937);
+    assert_ne!(old.ident.text(2), fixed.ident.text(2));
+    assert_eq!(fixed.meta.text(1), "Repaired");
+    assert!((1..=6).all(|k| fixed.meta.has(k)));
+    let (again, raw) =
+        FileData::load(&fixed.encode_for_library(&updated, "Repaired", None, &dir)?)?;
+    assert_eq!(raw, updated);
+    assert_eq!(again.meta, fixed.meta);
+    Ok(())
 }
 
 #[test]

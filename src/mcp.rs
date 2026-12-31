@@ -132,16 +132,23 @@ impl Service {
             } else {
                 None
             };
-            (doc.export(title, preview)?, cost, doc.graph.block_count())
+            (
+                doc.export(title, preview, &self.dir)?,
+                cost,
+                doc.graph.block_count(),
+            )
         } else {
             let (graph, cost, pixels) = self.cat.assemble(args["blocks"].clone())?;
             (
-                FileData::blank(pixels).encode(&graph.raw(), title, None)?,
+                FileData::blank(pixels).encode_for_library(&graph.raw(), title, None, &self.dir)?,
                 cost,
                 blocks.len(),
             )
         };
         let mut result = json!({"valid":true,"blocks":total,"complexity":cost,"name":title});
+        if let Some(warning) = self.cat.placement_warning(blocks) {
+            result["warning"] = json!(warning)
+        }
         if name == "create_build"
             || (name == "place_blocks"
                 && !args
@@ -181,7 +188,7 @@ impl Service {
                     Some(v @ ("2024-11-05" | "2025-03-26" | "2025-06-18")) => v,
                     _ => "2025-11-25",
                 };
-                json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"gridshift","version":env!("CARGO_PKG_VERSION")},"instructions":"Look up block dimensions first, validate the entire design, then create once. Example: Seat at [0,0,0], Block 1x2 at [0,-1,0]."})
+                json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"gridshift","version":env!("CARGO_PKG_VERSION")},"instructions":"Use Seat instead of the standalone VIP Seat for compatibility. Look up block dimensions first, validate the entire design, then create once. Example: Seat at [0,0,0], Block 1x2 at [0,-1,0]."})
             }
             "ping" => json!({}),
             "tools/list" => tools(),

@@ -12,7 +12,25 @@ struct Part {
     secondary: Option<usize>,
 }
 
+impl Kind {
+    fn warning(&self) -> Option<&'static str> {
+        (self.name=="VIP Seat").then_some("The standalone VIP Seat can prevent a blueprint from appearing in Trailmakers. Use Seat instead.")
+    }
+}
 impl Catalog {
+    pub fn placement_warning(&self, blocks: &[V]) -> Option<&'static str> {
+        blocks
+            .iter()
+            .filter_map(|b| b["block"].as_str())
+            .find_map(|name| {
+                self.map
+                    .values()
+                    .find(|k| {
+                        k.name.eq_ignore_ascii_case(name) || k.guid.eq_ignore_ascii_case(name)
+                    })
+                    .and_then(Kind::warning)
+            })
+    }
     pub fn search(&self, query: &str, offset: usize) -> V {
         let q = query.to_lowercase();
         let mut matches: Vec<_> = self
@@ -21,7 +39,7 @@ impl Catalog {
             .filter(|k| k.template.is_some() && (k.name.to_lowercase().contains(&q) || k.guid == q))
             .collect();
         matches.sort_by_key(|k| (k.name.to_lowercase() != q, &k.name, &k.guid));
-        let results:Vec<_>=matches.iter().skip(offset).take(12).map(|k|json!({"block":k.name,"guid":k.guid,"min":k.grid_min,"max":k.grid_max,"complexity":k.complexity,"portsByPart":k.knobs})).collect();
+        let results:Vec<_>=matches.iter().skip(offset).take(12).map(|k|json!({"block":k.name,"guid":k.guid,"min":k.grid_min,"max":k.grid_max,"complexity":k.complexity,"portsByPart":k.knobs,"warning":k.warning()})).collect();
         json!({"matches":matches.len(),"offset":offset,"results":results,"palette":self.palette})
     }
 
@@ -130,7 +148,7 @@ impl Catalog {
         list.sort_by_key(|k| (&k.name, &k.guid));
         V::Array(
             list.into_iter()
-                .map(|k| json!({"id":k.guid,"name":k.name,"cost":k.complexity}))
+                .map(|k| json!({"id":k.guid,"name":k.name,"cost":k.complexity,"warning":k.warning()}))
                 .collect(),
         )
     }

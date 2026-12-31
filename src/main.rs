@@ -90,8 +90,9 @@ impl Doc {
         }
         Ok(v)
     }
-    fn export(&self, title: &str, image: Option<Vec<u8>>) -> Result<Vec<u8>> {
-        self.file.encode(&self.graph.raw(), title, image)
+    fn export(&self, title: &str, image: Option<Vec<u8>>, dir: &Path) -> Result<Vec<u8>> {
+        self.file
+            .encode_for_library(&self.graph.raw(), title, image, dir)
     }
 }
 fn save(path: &Path, data: &[u8]) -> Result<()> {
@@ -326,14 +327,18 @@ impl App {
                 let out = if helper {
                     let n = v["hinges"].as_u64().unwrap_or(1);
                     let g = doc.graph.seat(&self.cat, n as usize)?;
-                    doc.file
-                        .encode(&g.raw(), title, Some(vec![0; doc.file.pixels.len()]))?
+                    doc.file.encode_for_library(
+                        &g.raw(),
+                        title,
+                        Some(vec![0; doc.file.pixels.len()]),
+                        &dir,
+                    )?
                 } else {
                     let image = match image {
                         None if doc.path.is_relative() => Some(self.cat.thumbnail(&doc.graph)?),
                         other => other,
                     };
-                    doc.export(title, image)?
+                    doc.export(title, image, &dir)?
                 };
                 save(&p, &out)?;
                 if !helper {
