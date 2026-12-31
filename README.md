@@ -8,6 +8,12 @@ Gridshift is an unofficial Windows editor for Trailmakers blueprint PNGs. Browse
 
 [Download gridshift.exe for Windows x64](https://github.com/Itsnoklol/trailmakers-bp-editor/releases/latest/download/gridshift.exe). Run it with WebView2 installed.
 
+## Place blocks
+
+Choose **New build** in the library to put any catalog block at the origin, or open a PNG. Select a block and press **B** or **Add block**. Search the catalog, set rotation and paint, then click the target in 3D. A translucent box marks the nearest free matching attachment. You can also enter exact X, Y, Z coordinates. Green means valid and red indicates a placement error.
+
+Click **Place block** or press **Enter** in the panel. **Esc** cancels, **Ctrl+Z** undoes a placement, and **Ctrl+Y** restores it. Export a copy to save. Adding blocks clears cached weld groups so they can be recalculated. Existing connections are retained.
+
 ## Make blueprints with ChatGPT
 
 1. In the Gridshift library select **MCP → Start local server**. Keep the editor open.
@@ -36,6 +42,21 @@ Use `search_blocks` with a name fragment to see bounds, palette and ports. Send 
 ```
 
 Positions use studs with Y up. Rotation uses 90-degree increments. Validation checks matching attachment ports, a 700 complexity limit and bounding boxes. It can reject tight fits on curved parts. Preview images show approximate block shapes. Controls use catalog defaults. Test handling and physics in Trailmakers.
+
+### Add to a saved blueprint over MCP
+
+Use `inspect_build` with a relative PNG filename such as `Starter.png` to see the saved layout. Use `snap_block` with the same source, an anchor ID and a block GUID from `search_blocks` to find a free position. You can pass a target point and rotation. Then call `place_blocks` with **only the new blocks**. For the Starter example above, try this request.
+
+```json
+{
+  "source": "Starter.png",
+  "name": "Starter Plus",
+  "validate_only": true,
+  "blocks": [{"block": "Block 1x2", "position": [0,-2,0], "primary": 6}]
+}
+```
+
+Set `validate_only` to false to save the copy. A failed batch saves nothing. Use the returned filename for subsequent edits. These tools operate on saved files inside the Blueprints folder. Export any unsaved editor changes first. HTTP asks for approval to read geometry and to save. Trusted stdio clients have direct access to blueprint geometry and can save new copies.
 
 ## Using the editor
 

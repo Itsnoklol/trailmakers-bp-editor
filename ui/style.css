@@ -150,3 +150,19 @@ header .title input{min-width:0}
 #dragStats{margin-top:14px;padding:12px;background:#213237;color:#ace4ef;border-radius:8px;line-height:1.55}
 #dragNotes p{margin:8px 0}
 #dragNotes .caution{color:#f8bf83}
+
+#left{position:relative}
+.addSlot{padding:9px 14px 0}
+#addBlock{width:100%}
+#placer{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;gap:8px;padding:12px 14px;overflow:auto;background:var(--panel);animation:enter .2s var(--ease)}
+#placer>*{flex-shrink:0}
+.placeHead,.placeAxes{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.placeHead strong{font-size:15px}
+#placer #choosePart{flex:1 1 155px;min-height:84px;padding:4px}
+#choosePart option{padding:6px;border-radius:4px}
+.placeAxes>*{flex:1;width:0;padding:7px 4px!important;text-align:center}
+#placePaint{max-width:72%}
+#placeStatus,#partInfo{color:#aaaab1;font-size:12px;overflow-wrap:anywhere}
+#placeStatus.bad{color:#ff997d}
+#placeStatus{min-height:36px}
+#placer .eyebrow{margin:4px 0 0;padding:0}

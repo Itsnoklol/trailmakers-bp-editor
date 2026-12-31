@@ -26,19 +26,158 @@ impl Catalog {
     }
 
     pub fn assemble(&self, blocks: V) -> Result<(Graph, usize, Vec<u8>)> {
-        let parts: Vec<Part> = serde_json::from_value(blocks)?;
-        ensure!((1..=700).contains(&parts.len()), "Provide 1 to 700 blocks");
         let mut graph = Graph {
             top: Msg::default(),
             nodes: vec![],
             edges: vec![],
         };
         graph.top.num(7, 32);
+
+        let cost = self.place(&mut graph, blocks)?;
+        let pixels = self.thumbnail(&graph)?;
+        Ok((graph, cost, pixels))
+    }
+
+    pub fn placement_preview(&self, graph: &Graph, req: &V) -> Result<V> {
+        let mut part: Part = serde_json::from_value(req["part"].clone())?;
+        let kind = self.map.get(&part.block).context("Choose a block")?;
+        ensure!(
+            part.rotation.iter().all(|v| v % 90 == 0),
+            "Use 90 degree increments"
+        );
+        let m = mat(part.rotation.map(|v| v / 90));
+        let template = Graph::parse(Msg::read(
+            &STANDARD.decode(kind.template.as_ref().context("Missing template")?)?,
+        )?)?;
+        let mut root = template.nodes[0].clone();
+        root.shift(apply(m, root.p), angles(mul(m, mat(root.r))))?;
+        let (lo, hi) = root.bounds(self);
+        if let Some(id) = req["anchor"].as_u64() {
+            let anchor = graph.nodes.get(id as usize).context("Select a block")?;
+            let point: [f64; 3] =
+                serde_json::from_value(req["point"].clone()).unwrap_or(anchor.p.map(f64::from));
+            let ports: Vec<_> = template
+                .nodes
+                .iter()
+                .flat_map(|n| n.knobs(self))
+                .map(|(p, d)| (apply(m, p), apply(m, d)))
+                .collect();
+            let occupied: HashSet<_> = graph
+                .roots()
+                .flat_map(|i| drag::cells(graph.nodes[i].bounds(self)))
+                .collect();
+            let mut candidates = HashMap::<P, f64>::new();
+            for node in graph.nodes.iter().filter(|n| n.root == anchor.root) {
+                for (p, d) in node.knobs(self) {
+                    let distance = (0..3)
+                        .map(|i| (p[i] as f64 / 2. - point[i]).powi(2))
+                        .sum::<f64>();
+                    for &(q, e) in &ports {
+                        if add(d, e) != [0; 3] {
+                            continue;
+                        }
+                        let diff = sub(p, q);
+                        if diff.iter().any(|v| v % 2 != 0) {
+                            continue;
+                        }
+                        let pos = diff.map(|v| v / 2);
+                        if pos.iter().any(|v| !(-256..=256).contains(v)) {
+                            continue;
+                        }
+                        let center = (0..3)
+                            .map(|i| {
+                                ((pos[i] as f64 + (lo[i] + hi[i]) as f64 / 2.) - point[i]).powi(2)
+                            })
+                            .sum::<f64>();
+                        let score = distance + center * 0.05;
+                        candidates
+                            .entry(pos)
+                            .and_modify(|s| *s = s.min(score))
+                            .or_insert(score);
+                    }
+                }
+            }
+            let mut options: Vec<_> = candidates.into_iter().collect();
+            options.sort_by(|(p, a), (q, b)| a.total_cmp(b).then(p.cmp(q)));
+            part.position = options
+                .into_iter()
+                .map(|(p, _)| p)
+                .find(|p| drag::cells((add(*p, lo), add(*p, hi))).all(|c| !occupied.contains(&c)))
+                .context("No free matching ports. Rotate or choose another block.")?;
+        }
+        let mut spec = req["part"].clone();
+        spec["position"] = json!(part.position);
+        let mut copy = graph.clone();
+        let error = self
+            .place(&mut copy, json!([spec]))
+            .err()
+            .map(|e| e.to_string());
+        Ok(
+            json!({"position":part.position,"lo":add(part.position,lo),"hi":add(part.position,hi),"error":error}),
+        )
+    }
+
+    pub fn inspect(&self, graph: &Graph, offset: usize) -> V {
+        let rows:Vec<_>=graph.roots().skip(offset).take(50).map(|i|{
+            let n=&graph.nodes[i];
+            json!({"id":i,"block":self.map.get(&n.g).map(|k|&k.name),"guid":n.g,"position":n.p,"rotation":n.r.map(|v|v*90),"bounds":n.bounds(self)})
+        }).collect();
+        json!({"total":graph.roots().count(),"offset":offset,"blocks":rows})
+    }
+
+    pub fn choices(&self) -> V {
+        let mut list: Vec<_> = self.map.values().filter(|k| k.template.is_some()).collect();
+        list.sort_by_key(|k| (&k.name, &k.guid));
+        V::Array(
+            list.into_iter()
+                .map(|k| json!({"id":k.guid,"name":k.name,"cost":k.complexity}))
+                .collect(),
+        )
+    }
+
+    pub fn thumbnail(&self, graph: &Graph) -> Result<Vec<u8>> {
+        let mut pixels = vec![];
+        for i in graph.roots() {
+            let n = &graph.nodes[i];
+            let color = n.msg.sub(6)?.sub(25)?.int(1);
+            let paint = self
+                .palette
+                .get(color.saturating_sub(1) as usize)
+                .and_then(V::as_str)
+                .unwrap_or("#999999");
+            let rgb = u32::from_str_radix(paint.trim_start_matches('#'), 16).unwrap_or(0x808080);
+            pixels.extend(drag::cells(n.bounds(self)).map(|cell| (cell, rgb)));
+        }
+        Ok(preview(pixels))
+    }
+
+    // Work on a private graph so a failed multi-block request cannot modify the document.
+    pub fn place(&self, graph: &mut Graph, blocks: V) -> Result<usize> {
+        let parts: Vec<Part> = serde_json::from_value(blocks)?;
+        ensure!((1..=700).contains(&parts.len()), "Provide 1 to 700 blocks");
+        let old = graph.nodes.len();
+        let base = graph.roots().count();
         let mut cost = 0;
         let mut occupied = HashMap::new();
-        let mut pixels = vec![];
-        let mut owners = vec![];
+
+        let mut owners = vec![0; old];
+        for (i, root) in graph.roots().enumerate() {
+            let n = &graph.nodes[root];
+            cost += self
+                .map
+                .get(&n.g)
+                .map_or(1, |k| k.complexity.max(0) as usize);
+            for cell in drag::cells(n.bounds(self)) {
+                occupied.insert(cell, i);
+            }
+            owners[root] = i;
+        }
+        for (i, n) in graph.nodes.iter().enumerate() {
+            owners[i] = owners[n.root];
+        }
+        let mut next = graph.clone();
         for (i, p) in parts.iter().enumerate() {
+            let i = base + i;
             ensure!(
                 p.position.iter().all(|v| (-256..=256).contains(v))
                     && p.rotation.iter().all(|v| v % 90 == 0),
@@ -59,10 +198,10 @@ impl Catalog {
             let template = Graph::parse(Msg::read(
                 &STANDARD.decode(k.template.as_ref().context("Missing template")?)?,
             )?)?;
-            let start = graph.nodes.len();
+            let start = next.nodes.len();
             let m = mat(p.rotation.map(|v| v / 90));
             for mut n in template.nodes {
-                let idx = graph.nodes.len();
+                let idx = next.nodes.len();
                 n.root = start;
                 n.msg.num(4, if idx == start { -1 } else { start as i32 });
                 n.msg.num(5, idx as i32);
@@ -81,22 +220,16 @@ impl Catalog {
                     }
                 }
                 if idx == start {
-                    let paint = self.palette[p.primary.unwrap_or(0)]
-                        .as_str()
-                        .unwrap_or("#808080");
-                    let rgb =
-                        u32::from_str_radix(paint.trim_start_matches('#'), 16).unwrap_or(0x808080);
                     for cell in drag::cells(n.bounds(self)) {
                         if let Some(j) = occupied.insert(cell, i) {
                             bail!("Blocks {j} and {i} overlap at {cell:?}")
                         }
-                        pixels.push((cell, rgb));
                     }
                 }
                 owners.push(i);
-                graph.nodes.push(n);
+                next.nodes.push(n);
             }
-            graph.edges.extend(
+            next.edges.extend(
                 template
                     .edges
                     .into_iter()
@@ -106,14 +239,16 @@ impl Catalog {
         // Match coincident, opposing ports. A moving subpart belongs to its parent assembly.
         let mut ports: HashMap<(P, P), Vec<usize>> = HashMap::new();
         let mut linked = HashSet::new();
-        let mut adjacent = vec![vec![]; parts.len()];
-        for (i, n) in graph.nodes.iter().enumerate() {
+        let mut adjacent = vec![vec![]; base + parts.len()];
+        for (i, n) in next.nodes.iter().enumerate() {
             for (pos, d) in n.knobs(self) {
-                if let Some(js) = ports.get(&(pos, d.map(|x| -x))) {
+                if i >= old
+                    && let Some(js) = ports.get(&(pos, d.map(|x| -x)))
+                {
                     for &j in js {
                         let (a, b) = (owners[i], owners[j]);
                         if a != b && linked.insert((j, i)) {
-                            graph.edges.push((j, i));
+                            next.edges.push((j, i));
                             adjacent[a].push(b);
                             adjacent[b].push(a);
                         }
@@ -122,23 +257,25 @@ impl Catalog {
                 ports.entry((pos, d)).or_default().push(i);
             }
         }
-        let mut stack = vec![0];
+        let mut stack: Vec<_> = (0..base.max(1)).collect();
         let mut seen = HashSet::new();
         while let Some(i) = stack.pop() {
             if seen.insert(i) {
                 stack.extend(adjacent[i].iter().copied())
             }
         }
-        let loose: Vec<_> = (0..parts.len())
+        let loose: Vec<_> = (base..base + parts.len())
             .filter(|i| !seen.contains(i))
             .take(15)
             .collect();
         ensure!(
             loose.is_empty(),
-            "No attachment path to block 0 for indices {loose:?}. Align opposing ports."
+            "No attachment path to the build for indices {loose:?}. Align opposing ports."
         );
-        graph.bounds(self);
-        Ok((graph, cost, preview(pixels)))
+        next.bounds(self);
+        next.top.del(10);
+        *graph = next;
+        Ok(cost)
     }
 }
 

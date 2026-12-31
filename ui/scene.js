@@ -168,18 +168,32 @@ async function load({blocks,palette,fit,welds}){
  window.report={count,total:blocks.length,catalog:Object.keys(index).length,triangles:renderer.info.render.triangles};
 }
 
+const ghost=new T.Mesh(box,new T.MeshBasicMaterial({transparent:true,opacity:.46,depthWrite:false,side:T.DoubleSide}));
+ghost.visible=false;scene.add(ghost);
+export function placement(v){
+ ghost.visible=!!v?.lo;
+ if(ghost.visible){
+  const lo=new V(...v.lo),hi=new V(...v.hi);
+  ghost.position.addVectors(lo,hi).multiplyScalar(.5);ghost.position.z*=-1;
+  ghost.scale.subVectors(hi,lo).addScalar(.99);
+  ghost.material.color.set(v.error?'#ff5333':'#4bffcb');
+ }
+ draw()
+}
 let start;const ray=new T.Raycaster();
 function pick(e){
  const r=canvas.getBoundingClientRect();
  ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
- return ray.intersectObject(world,true)[0]?.object.userData.id;
+ const hit=ray.intersectObject(world,true)[0];
+ if(hit&&window.placeTarget?.(hit.object.userData.id,[hit.point.x,hit.point.y,-hit.point.z]))return null;
+ return hit?.object.userData.id;
 }
 canvas.addEventListener("pointerdown",e=>start=[e.clientX,e.clientY]);
 canvas.addEventListener("pointerup",e=>{
  if(e.button||!start||Math.hypot(e.clientX-start[0],e.clientY-start[1])>4)return;
- window.pick(pick(e),e.ctrlKey,false);
+ const id=pick(e);if(id!==null)window.pick(id,e.ctrlKey,false);
 });
-canvas.addEventListener("dblclick",e=>{if(e.ctrlKey)window.pick(pick(e),true,true);else command("focus")});
+canvas.addEventListener("dblclick",e=>{if(!$("placer").hidden)return;if(e.ctrlKey)window.pick(pick(e),true,true);else command("focus")});
 function command(k){
  if(k==="grid"){grid.visible=!grid.visible;draw();return}
  if(k==="focus"){if(groups.has(selected.id))frame(groups.get(selected.id),camera.position.clone().sub(controls.target));return}
@@ -188,11 +202,11 @@ function command(k){
 function snapshot(w,h){
  const result=document.createElement("canvas");result.width=w;result.height=h;
  const ctx=result.getContext("2d");
- const prev=selected,vis=grid.visible,restore=byWeld;if(restore)displayColors(false);grid.visible=false;selected={};highlight();
+ const showGhost=ghost.visible;ghost.visible=false;const prev=selected,vis=grid.visible,restore=byWeld;if(restore)displayColors(false);grid.visible=false;selected={};highlight();
  const f=Math.min(w/canvas.width,h/canvas.height)*.92;
  const dx=canvas.width*f,dy=canvas.height*f;
  ctx.drawImage(canvas,(w-dx)/2,(h-dy)/2,dx,dy);
- if(restore)displayColors(true);selected=prev;grid.visible=vis;highlight();return result.toDataURL().split(",")[1];
+ if(restore)displayColors(true);selected=prev;grid.visible=vis;ghost.visible=showGhost;highlight();return result.toDataURL().split(",")[1];
 }
 function select(s){selected=s;highlight()}
 export{displayColors,load,select,command,snapshot};

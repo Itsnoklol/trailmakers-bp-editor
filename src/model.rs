@@ -230,6 +230,9 @@ impl Graph {
         m.0.extend(self.top.0.clone());
         m
     }
+    pub fn block_count(&self) -> usize {
+        self.roots().count()
+    }
     fn roots(&self) -> impl Iterator<Item = usize> + '_ {
         self.nodes
             .iter()
@@ -518,6 +521,10 @@ impl Graph {
         Ok(())
     }
     pub fn edit(&mut self, c: &Catalog, v: &V) -> Result<()> {
+        if v["op"] == "place" {
+            c.place(self, v["blocks"].clone())?;
+            return Ok(());
+        }
         if v["op"] == "drag" {
             self.drag(c, v)?;
             return Ok(());

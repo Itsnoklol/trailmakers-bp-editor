@@ -18,7 +18,16 @@ fn tools() -> V {
     "position":vector,"rotation":vector,"primary":paint,"secondary":paint
     }}}}});
     let hints = |read: bool| json!({"readOnlyHint":read,"destructiveHint":false,"idempotentHint":read,"openWorldHint":false});
+    let source = json!({"type":"string","description":"Exact PNG filename relative to the TrailMakers Blueprints folder, including subfolder if needed"});
+    let mut place = build.clone();
+    place["properties"]["source"] = source.clone();
+    place["properties"]["validate_only"] =
+        json!({"type":"boolean","description":"Check without saving. Defaults to false."});
+    place["required"] = json!(["source", "name", "blocks"]);
     json!({"tools":[
+    {"name":"snap_block","description":"Find an available position for one block against a saved build. Use anchor ID from inspect_build and optionally a nearby XYZ point in studs. Pass returned position to place_blocks. No changes written.","inputSchema":{"type":"object","properties":{"source":source,"anchor":{"type":"integer","minimum":0},"block":{"type":"string","description":"GUID from search_blocks"},"rotation":vector,"point":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"number"}}},"required":["source","anchor","block"],"additionalProperties":false},"annotations":hints(true)},
+    {"name":"inspect_build","description":"Read block IDs, positions, rotations and world bounds from one saved blueprint. Page by 50. Excludes unsaved editor changes.","inputSchema":{"type":"object","properties":{"source":source,"offset":{"type":"integer","minimum":0}},"required":["source"],"additionalProperties":false},"annotations":hints(true)},
+    {"name":"place_blocks","description":"Append only the new blocks to a saved blueprint and export a separate named copy. Inspect first. Use XYZ studs with Y up, 90 degree increments and matching ports. Pass validate_only=true to preview. Use returned filename for further changes.","inputSchema":place,"annotations":hints(false)},
     {"name":"search_blocks","description":"Search Trailmakers block names. Returns inclusive local grid bounds, palette and attachment ports [2x,2y,2z,dx,dy,dz] per subpart. Match opposite normals at the same doubled position. Page by 12.","annotations":hints(true),"inputSchema":{"type":"object","properties":{"query":{"type":"string"},"offset":{"type":"integer","minimum":0}},"required":["query"],"additionalProperties":false}},
     {"name":"validate_build","description":"Check a complete design for catalog, complexity, overlapping bounding boxes and connectivity. Zero-based indices. Positions XYZ in studs, Y up, within ±256. Optional XYZ rotations in degrees (multiples of 90), paint by palette index. No files written.","inputSchema":build,"annotations":hints(true)},
     {"name":"create_build","description":"Save one validated design as a new Trailmakers blueprint PNG on this PC. Pass the same complete design as validate_build. Uses template controls. Repeated calls create additional copies.","inputSchema":build,"annotations":hints(false)}
@@ -31,6 +40,50 @@ struct Service {
     active: Option<Arc<AtomicBool>>,
 }
 impl Service {
+    fn source(&self, args: &V) -> Result<Doc> {
+        let name = args["source"]
+            .as_str()
+            .context("Provide the source PNG filename")?;
+        let rel = Path::new(name);
+        ensure!(
+            rel.components()
+                .all(|c| matches!(c, std::path::Component::Normal(_)))
+                && !name.contains(':')
+                && rel
+                    .extension()
+                    .is_some_and(|s| s.eq_ignore_ascii_case("png")),
+            "Use a relative blueprint PNG filename"
+        );
+        let root = self
+            .dir
+            .canonicalize()
+            .context("Blueprint folder unavailable")?;
+        let path = root
+            .join(rel)
+            .canonicalize()
+            .context("Blueprint not found")?;
+        ensure!(
+            path.starts_with(&root)
+                && path.is_file()
+                && path
+                    .extension()
+                    .is_some_and(|s| s.eq_ignore_ascii_case("png")),
+            "Choose a PNG inside Blueprints"
+        );
+        if let Some(active) = &self.active {
+            let approved = rfd::MessageDialog::new()
+                .set_title("Gridshift MCP")
+                .set_description(format!("Allow access to block geometry in {name}?"))
+                .set_buttons(rfd::MessageButtons::YesNo)
+                .show()
+                == rfd::MessageDialogResult::Yes;
+            ensure!(
+                approved && active.load(Ordering::Acquire),
+                "Access cancelled"
+            );
+        }
+        Doc::open(path)
+    }
     fn call(&self, name: &str, args: &V) -> Result<V> {
         if name == "search_blocks" {
             let q = args["query"].as_str().context("Expected query")?;
@@ -39,8 +92,29 @@ impl Service {
                 .cat
                 .search(q, args["offset"].as_u64().unwrap_or(0) as usize));
         }
+        if name == "snap_block" {
+            let anchor = args["anchor"].as_u64().context("Expected an anchor ID")?;
+            let mut part = json!({"block":args["block"],"position":[0,0,0]});
+            if let Some(rotation) = args.get("rotation") {
+                part["rotation"] = rotation.clone()
+            }
+            let preview = self.cat.placement_preview(
+                &self.source(args)?.graph,
+                &json!({"part":part,"anchor":anchor,"point":args["point"]}),
+            )?;
+            if let Some(e) = preview["error"].as_str() {
+                anyhow::bail!("{e}")
+            }
+            return Ok(preview);
+        }
+        if name == "inspect_build" {
+            return Ok(self.cat.inspect(
+                &self.source(args)?.graph,
+                args["offset"].as_u64().unwrap_or(0) as usize,
+            ));
+        }
         ensure!(
-            matches!(name, "validate_build" | "create_build"),
+            matches!(name, "validate_build" | "create_build" | "place_blocks"),
             "Unknown tool"
         );
         let title = args["name"].as_str().context("Expected name")?.trim();
@@ -50,13 +124,35 @@ impl Service {
         );
         let blocks = args["blocks"].as_array().context("Expected blocks array")?;
         ensure!(blocks.len() <= 700, "At most 700 blocks");
-        let (graph, cost, pixels) = self.cat.assemble(args["blocks"].clone())?;
-        let data = FileData::blank(pixels).encode(&graph.raw(), title, None)?;
-        let mut result = json!({"valid":true,"blocks":blocks.len(),"complexity":cost,"name":title});
-        if name == "create_build" {
+        let (data, cost, total) = if name == "place_blocks" {
+            let mut doc = self.source(args)?;
+            let cost = self.cat.place(&mut doc.graph, args["blocks"].clone())?;
+            let preview = if (doc.file.w, doc.file.h) == (512, 512) {
+                Some(self.cat.thumbnail(&doc.graph)?)
+            } else {
+                None
+            };
+            (doc.export(title, preview)?, cost, doc.graph.block_count())
+        } else {
+            let (graph, cost, pixels) = self.cat.assemble(args["blocks"].clone())?;
+            (
+                FileData::blank(pixels).encode(&graph.raw(), title, None)?,
+                cost,
+                blocks.len(),
+            )
+        };
+        let mut result = json!({"valid":true,"blocks":total,"complexity":cost,"name":title});
+        if name == "create_build"
+            || (name == "place_blocks"
+                && !args
+                    .get("validate_only")
+                    .map(|v| v.as_bool().context("Expected boolean validate_only"))
+                    .transpose()?
+                    .unwrap_or(false))
+        {
             if let Some(active) = &self.active {
                 let approved=rfd::MessageDialog::new().set_title("Gridshift MCP")
- .set_description(format!("Save a new Trailmakers blueprint?\n\n{title}\n{} blocks · {cost} complexity",blocks.len()))
+ .set_description(format!("Save a new Trailmakers blueprint?\n\n{title}\n{} blocks · {cost} complexity",total))
  .set_buttons(rfd::MessageButtons::YesNo).show()==rfd::MessageDialogResult::Yes;
                 ensure!(approved && active.load(Ordering::Acquire), "Save cancelled");
             }
@@ -236,6 +332,55 @@ fn build_round_trip() -> Result<()> {
     for y in [0, -3] {
         spec["blocks"][1]["position"][1] = json!(y);
         assert!(api.call("create_build", &spec).is_err());
+    }
+    fs::remove_dir_all(dir)?;
+    Ok(())
+}
+
+#[test]
+fn append_to_saved_blueprint() -> Result<()> {
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let api = Service {
+        cat: Catalog::load(),
+        dir: dir.clone(),
+        active: None,
+    };
+    api.call(
+        "create_build",
+        &json!({"name":"Source","blocks":[{"block":"Seat","position":[0,0,0],"primary":5}]}),
+    )?;
+    let original = fs::read(dir.join("Source.png"))?;
+    let guid = api.cat.search("Block 1x2", 0)["results"][0]["guid"].clone();
+    let snap=api.call("snap_block",&json!({"source":"Source.png","anchor":0,"block":guid,"rotation":[0,90,0],"point":[0.5,-0.5,0]}))?;
+    assert_eq!(snap["position"], json!([0, -1, 0]));
+    let mut args = json!({"name":"Extended","source":"Source.png","blocks":[
+        {"block":"Block 1x2","position":[0,-2,0]},
+        {"block":"Block 1x2","position":[0,-1,0],"primary":3}
+    ],"validate_only":true});
+    assert_eq!(api.call("place_blocks", &args)?["blocks"], 3);
+    assert!(!dir.join("Extended.png").exists());
+    args["validate_only"] = json!(false);
+    args["blocks"][1]["position"] = json!([0, 0, 0]);
+    assert!(api.call("place_blocks", &args).is_err());
+    assert!(!dir.join("Extended.png").exists());
+    args["blocks"][1]["position"] = json!([0, -1, 0]);
+    api.call("place_blocks", &args)?;
+    assert_eq!(original, fs::read(dir.join("Source.png"))?);
+    let src = json!({"source":"Extended.png"});
+    let inspected = api.call("inspect_build", &src)?;
+    assert_eq!(inspected["total"], 3);
+    assert_eq!(inspected["blocks"][1]["position"], json!([0, -2, 0]));
+    let view = api.source(&src)?.graph.view(&api.cat)?;
+    assert_eq!(view["edges"], 2);
+    assert_eq!(view["blocks"][0]["c"], 5);
+    assert_eq!(view["blocks"][2]["c"], 3);
+    for bad in [
+        "../Source.png",
+        "file.txt",
+        "C:/Source.png",
+        "a.png:stream.png",
+    ] {
+        assert!(api.call("inspect_build", &json!({"source":bad})).is_err());
     }
     fs::remove_dir_all(dir)?;
     Ok(())

@@ -173,7 +173,7 @@ impl App {
         let op = v["op"].as_str().context("Missing command")?;
         match op {
             "ready" => {
-                let data = json!({"weapons":serde_json::from_str::<V>(model::volley::PROFILES)?,"palette":self.cat.palette,"actions":self.cat.actions,"folder":folder().to_string_lossy()});
+                let data = json!({"weapons":serde_json::from_str::<V>(model::volley::PROFILES)?,"choices":self.cat.choices(),"palette":self.cat.palette,"actions":self.cat.actions,"folder":folder().to_string_lossy()});
                 return Ok(data);
             }
             "start" => {
@@ -245,6 +245,24 @@ impl App {
                 };
                 return self.open(p);
             }
+            "newBuild" => {
+                if self.unsaved() && !discard() {
+                    return Ok(V::Null);
+                }
+                let (graph, _, px) = self.cat.assemble(json!([v["part"]]))?;
+                let doc = Doc {
+                    graph,
+                    file: FileData::blank(px),
+                    path: "Untitled.png".into(),
+                    undo: vec![],
+                    redo: vec![],
+                    dirty: true,
+                };
+                let view = doc.view(&self.cat, true)?;
+                self.doc = Some(doc);
+                self.dirty = false;
+                return Ok(view);
+            }
             "pending" => {
                 self.dirty = v["value"] == true;
                 return Ok(V::Null);
@@ -253,6 +271,11 @@ impl App {
         }
         let doc = self.doc.as_mut().context("Open a blueprint first")?;
         match op {
+            "previewPlace" => {
+                return Ok(
+                    json!({"placement":self.cat.placement_preview(&doc.graph,&v).unwrap_or_else(|e|json!({"error":e.to_string()})),"request":v["request"]}),
+                );
+            }
             "previewDrag" => {
                 let plan = doc
                     .graph
@@ -306,6 +329,10 @@ impl App {
                     doc.file
                         .encode(&g.raw(), title, Some(vec![0; doc.file.pixels.len()]))?
                 } else {
+                    let image = match image {
+                        None if doc.path.is_relative() => Some(self.cat.thumbnail(&doc.graph)?),
+                        other => other,
+                    };
                     doc.export(title, image)?
                 };
                 save(&p, &out)?;
