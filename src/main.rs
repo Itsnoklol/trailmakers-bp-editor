@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod codec;
+mod mcp;
 mod model;
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
@@ -379,6 +380,10 @@ enum Command {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|s| s == "--mcp") {
+        return mcp::stdio();
+    }
+    let mut server = None;
     let mut app = App {
         doc: None,
         epoch: 0,
@@ -444,9 +449,14 @@ fn main() -> Result<()> {
                         Ok(json!({"details":items,"epoch":seq}))
                     }
                     Command::Drop(path) => app.open(path),
-                    Command::Input(s) => serde_json::from_str(&s)
+                    Command::Input(s) => serde_json::from_str::<V>(&s)
                         .map_err(Into::into)
-                        .and_then(|v| app.command(v)),
+                        .and_then(|v| match v["op"].as_str() {
+                            Some(op @ ("mcpStart" | "mcpStop" | "mcpStatus")) => {
+                                Ok(mcp::control(&mut server, op))
+                            }
+                            _ => app.command(v),
+                        }),
                 };
                 let out = r.unwrap_or_else(|e| json!({"error":format!("{e:#}")}));
                 if out.get("files").is_some() {

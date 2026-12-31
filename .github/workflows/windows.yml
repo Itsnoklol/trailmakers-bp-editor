@@ -11,6 +11,8 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.package.outputs.version }}
     timeout-minutes: 30
     env:
       CARGO_TERM_COLOR: always
@@ -21,6 +23,11 @@ jobs:
           persist-credentials: false
       - name: Set up stable Rust
         run: rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+      - name: Read package version
+        id: package
+        run: |
+          $version = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          "version=$version" >> $env:GITHUB_OUTPUT
       - name: Run tests
         run: cargo +stable-x86_64-pc-windows-msvc test --locked --release
       - name: Build Gridshift
@@ -31,3 +38,31 @@ jobs:
           name: Gridshift-Windows-x64
           path: target/release/gridshift.exe
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: Gridshift-Windows-x64
+      - name: Publish tested Windows executable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.windows.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [[ "$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)" == "$GITHUB_SHA" ]]; then
+              exit 0
+            fi
+            tag="$tag-build.$GITHUB_RUN_NUMBER"
+            if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          fi
+          gh release create "$tag" gridshift.exe --target "$GITHUB_SHA" \
+            --title "Gridshift $tag" --generate-notes --latest

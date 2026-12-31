@@ -420,7 +420,16 @@ function init(){
  for(const id of ['export','undo','redo','remove','same','pin','link','experiments','autoDrag','focus'])enable(id,false);
  rows();send('ready');
 }
+click('mcp',()=>send('mcpStatus'));
 window.receive=async v=>{
+ if(v?.mcp){
+  const on=v.mcp.running;
+  set('mcp',on?'MCP · On':'MCP');
+  modal('Connect to Gridshift', '<p>Local clients can launch <code>gridshift.exe --mcp</code> over stdio.</p>'+
+   '<h3>ChatGPT · '+(on?'Listening':'Offline')+'</h3><p>Use a Secure MCP Tunnel to connect ChatGPT to <code>http://127.0.0.1:47681/mcp</code>. Keep Gridshift open. Each save requires approval here.</p>'+
+   '<p>'+esc(v.mcp.error||'Refresh the library after saving to see new builds.')+'</p><button class="primary" id="toggleMcp">'+(on?'Stop':'Start')+' local server</button>');
+  click('toggleMcp',()=>send(on?'mcpStop':'mcpStart'));return
+ }
  if(v?.dragPlan)return dragPreview?.(v);
  if(v?.plan)return timingPreview?.(v);
  if(!v)return;

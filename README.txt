@@ -1,5 +1,5 @@
 Gridshift Library
-Launch Gridshift-2.4.2.exe to start in the gallery. Select a folder or All blueprints, then click a picture to open it. Search by blueprint name, filename or folder. Press / to focus search and Esc to clear it. Refresh picks up changes made outside Gridshift. Library returns to the previous folder. Open PNG also works outside the library.
+Launch gridshift.exe to start in the gallery. Select a folder or All blueprints, then click a picture to open it. Search by blueprint name, filename or folder. Press / to focus search and Esc to clear it. Refresh picks up changes made outside Gridshift. Library returns to the previous folder. Open PNG also works outside the library.
 The scan starts at Documents/TrailMakers/Blueprints. Previews use the original PNGs. Files without a readable name show Unnamed blueprint or Preview only. A preview-only file may not open as an editable blueprint.
 The 3D view uses the existing local model cache at %LOCALAPPDATA%/Gridshift/models. Unavailable models use boxes. Requires Windows x64 with WebView2. Build from source using cargo build --release.
 
@@ -27,3 +27,5 @@ The standard limit is 700 estimated complexity. A partial plan prioritizes conne
 Check the preview and release binding before applying. Right mouse is the default. Export a copy, inspect the aerodynamics arrows in build mode, then leave build mode and release before moving mechanisms. Ensure the temporary frame clears the craft. Check external logic and seat bindings if the trigger is shared. Ctrl+Z undoes the entire frame. Undo before trying a different route to avoid stacking frames.
 The frame requires matching physical connections for every new link. Regenerate from the original blueprint to replace an older frame.
 Reference https://trailmakers.wiki.gg/wiki/Drag
+
+MCP: In the library, click MCP to start a local server for a Secure MCP Tunnel. Local stdio clients can run gridshift.exe --mcp directly. See README.md for configuration.

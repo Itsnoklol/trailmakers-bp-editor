@@ -205,6 +205,18 @@ pub fn picture(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     Ok((info.width, info.height, px))
 }
 impl FileData {
+    pub fn blank(pixels: Vec<u8>) -> Self {
+        let mut header = Msg::default();
+        header.num(1, 1);
+        Self {
+            w: 512,
+            h: 512,
+            pixels,
+            header,
+            ident: Msg::default(),
+            meta: Msg::default(),
+        }
+    }
     pub fn load(data: &[u8]) -> Result<(Self, Msg)> {
         let (w, h, pixels) = picture(data)?;
         let p = w as usize * 4 - 4;
